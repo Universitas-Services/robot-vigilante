@@ -1,0 +1,27 @@
+version: '3.8'
+
+services:
+  robot-vigilante:
+    build: .
+    container_name: robot-vigilante
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      # Montar archivo de credenciales
+      - ./credenciales.json:/app/credenciales.json:ro
+      # Persistir archivo de procesados
+      - ./procesados.txt:/app/procesados.txt
+      # Para desarrollo: montar código fuente (comentar en producción)
+      # - ./backend_vigilante.py:/app/backend_vigilante.py
+    environment:
+      - PYTHONUNBUFFERED=1
+    # Opcional: Configurar límites de recursos
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M

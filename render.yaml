@@ -1,0 +1,68 @@
+services:
+  # Robot Vigilante - Background Worker
+  - type: worker
+    name: robot-vigilante
+    runtime: python
+    plan: starter  # Puedes cambiar a 'free' o 'starter' según necesites
+    branch: main   # Rama de Git a usar
+    buildCommand: pip install -r requirements.txt
+    startCommand: python backend_vigilante.py
+    
+    # Variables de entorno
+    envVars:
+      - key: BUCKET_NAME
+        value: frank-log
+      
+      - key: EMAIL_ADMIN
+        value: frank.paez@universitas.com
+      
+      - key: DRIVE_FOLDER_ID
+        value: 1Z4cj2eWzsyEqgBjv2WwVLVjzfwmnfKum
+      
+      - key: CREDENTIALS_FILE
+        value: credenciales.json
+      
+      - key: POLLING_INTERVAL_HOURS
+        value: 12
+      
+      - key: PYTHONUNBUFFERED
+        value: 1
+    
+    # Health checks (opcional, pero recomendado)
+    healthCheckPath: /  # No aplica para workers, pero se puede configurar
+    
+    # Autoscaling (opcional, solo en planes pagados)
+    # autoscaling:
+    #   minInstances: 1
+    #   maxInstances: 1
+    
+    # Recursos (ajustar según necesidades)
+    # plan: starter proporciona 512MB RAM y 0.5 CPU
+    
+    # Discos persistentes (opcional, para el archivo procesados.txt)
+    # disk:
+    #   name: robot-vigilante-data
+    #   mountPath: /app/data
+    #   sizeGB: 1
+
+# Notas de configuración:
+# 
+# 1. ARCHIVO DE CREDENCIALES:
+#    - No se incluye en este archivo por seguridad
+#    - Debes configurarlo manualmente en Render:
+#      Dashboard → Service → Secret Files → Add Secret File
+#      Filename: credenciales.json
+#      Contents: [pega el contenido de tu archivo]
+#
+# 2. PLAN:
+#    - free: Gratis, pero se apaga después de 15 min de inactividad
+#    - starter: $7/mes, siempre activo, 512MB RAM
+#    - standard: $25/mes, 2GB RAM
+#
+# 3. PERSISTENCIA:
+#    - El archivo procesados.txt se reinicia en cada deploy
+#    - Si necesitas persistencia, configura un disco o usa una base de datos
+#
+# 4. LOGS:
+#    - Accede a los logs desde el dashboard de Render
+#    - Duración de retención depende del plan

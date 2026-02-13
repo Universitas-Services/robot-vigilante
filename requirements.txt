@@ -1,0 +1,10 @@
+# Google Cloud Libraries
+google-cloud-storage==2.14.0
+google-auth==2.27.0
+gspread==6.0.0
+
+# Environment variables
+python-dotenv==1.0.1
+
+# Utilities
+requests==2.31.0
