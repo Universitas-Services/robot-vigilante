@@ -16,6 +16,7 @@ services:
       # - ./backend_vigilante.py:/app/backend_vigilante.py
     environment:
       - PYTHONUNBUFFERED=1
+      - SKIP_CLEANUP_PROMPT=true
     # Opcional: Configurar límites de recursos
     deploy:
       resources:

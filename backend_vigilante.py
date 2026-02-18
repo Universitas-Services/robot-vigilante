@@ -40,9 +40,13 @@ def validar_configuracion():
     faltantes = [var for var, valor in variables_requeridas.items() if not valor]
     
     if faltantes:
+        # DEBUG: Imprimir variables disponibles (solo nombres por seguridad)
+        print(f"   🔍 DEBUG: Variables de entorno detectadas: {list(os.environ.keys())}")
+        
         raise ValueError(
             f"❌ Variables de entorno faltantes: {', '.join(faltantes)}\n"
-            f"Por favor, configura estas variables en tu archivo .env"
+            f"Por favor, configura estas variables en tu archivo .env\n"
+            f"💡 SI ESTÁS EN DOCKER: Asegúrate de usar 'docker-compose up' y NO 'docker run' directamente."
         )
     
     if not Path(CREDENTIALS_FILE).exists():
@@ -82,7 +86,7 @@ def formatear_timestamp(timestamp_iso):
         return timestamp_iso
 
 
-def cargar_procesados():
+def cargar_procesados() -> set[str]:
     """Carga el conjunto de archivos ya procesados desde el archivo de tracking."""
     if not os.path.exists(PROCESSED_FILE):
         return set()
@@ -91,13 +95,13 @@ def cargar_procesados():
         return set(line.strip() for line in f if line.strip())
 
 
-def guardar_procesado(nombre):
+def guardar_procesado(nombre: str):
     """Registra un archivo como procesado en el archivo de tracking."""
     with open(PROCESSED_FILE, "a") as f:
         f.write(f"{nombre}\n")
 
 
-def eliminar_duplicados_sheet(worksheet, confirmar=True):
+def eliminar_duplicados_sheet(worksheet, confirmar: bool = True) -> int:
     """
     Elimina filas duplicadas del worksheet basándose en ID Sesión, Fecha y Hora, y Mensaje.
     
@@ -164,7 +168,7 @@ def eliminar_duplicados_sheet(worksheet, confirmar=True):
         return 0
 
 
-def obtener_o_crear_spreadsheet(gc, nombre_sheet):
+def obtener_o_crear_spreadsheet(gc, nombre_sheet: str):
     """
     Obtiene un spreadsheet existente o crea uno nuevo en la carpeta de Drive.
     
@@ -204,7 +208,7 @@ def obtener_o_crear_spreadsheet(gc, nombre_sheet):
             raise
 
 
-def procesar_log_line(line, blob_name):
+def procesar_log_line(line: str, blob_name: str) -> list | None:
     """
     Procesa una línea de log y extrae la información relevante.
     
@@ -267,7 +271,7 @@ def procesar_log_line(line, blob_name):
         return None
 
 
-def procesar_blob(blob, gc, archivos_procesados):
+def procesar_blob(blob, gc, archivos_procesados: set[str]) -> bool:
     """
     Procesa un blob de Cloud Storage y guarda los datos en Google Sheets.
     
@@ -374,21 +378,33 @@ def main():
         print(f"⏰ Intervalo de polling: {POLLING_INTERVAL_HOURS} hora(s)")
         print("=" * 60)
         
-        # NUEVA FUNCIONALIDAD: Opción para limpiar duplicados
-        print("\n🔧 HERRAMIENTAS DE MANTENIMIENTO")
-        print("-" * 60)
-        respuesta = input("¿Deseas buscar y eliminar duplicados en el Sheet? (s/n): ")
-        if respuesta.lower() == 's':
+        # NUEVA FUNCIONALIDAD: Opción para limpiar duplicados (solo en modo interactivo)
+        # Verificar si estamos en modo interactivo (terminal) o no (Docker daemon)
+        import sys
+        es_interactivo = sys.stdin.isatty() and os.getenv("SKIP_CLEANUP_PROMPT", "false").lower() != "true"
+        
+        if es_interactivo:
+            print("\n🔧 HERRAMIENTAS DE MANTENIMIENTO")
+            print("-" * 60)
             try:
-                nombre_sheet = f"Historial - {BUCKET_NAME}"
-                sh = gc.open(nombre_sheet)
-                worksheet = sh.sheet1
-                eliminar_duplicados_sheet(worksheet, confirmar=True)
-            except gspread.SpreadsheetNotFound:
-                print(f"   ℹ️ No se encontró el Sheet '{nombre_sheet}'")
-            except Exception as e:
-                print(f"   ⚠️ Error durante limpieza: {e}")
-        print("-" * 60)
+                respuesta = input("¿Deseas buscar y eliminar duplicados en el Sheet? (s/n): ")
+                if respuesta.lower() == 's':
+                    try:
+                        nombre_sheet = f"Historial - {BUCKET_NAME}"
+                        sh = gc.open(nombre_sheet)
+                        worksheet = sh.sheet1
+                        eliminar_duplicados_sheet(worksheet, confirmar=True)
+                    except gspread.SpreadsheetNotFound:
+                        print(f"   ℹ️ No se encontró el Sheet '{nombre_sheet}'")
+                    except Exception as e:
+                        print(f"   ⚠️ Error durante limpieza: {e}")
+            except EOFError:
+                print("   ℹ️ Modo no-interactivo detectado, saltando limpieza de duplicados")
+            print("-" * 60)
+        else:
+            print("\n⚙️  MODO AUTOMÁTICO (Docker/Background)")
+            print("   Saltando herramientas interactivas...")
+            print("-" * 60)
         
         # Ciclo principal de vigilancia
         while True:

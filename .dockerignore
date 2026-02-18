@@ -1,0 +1,9 @@
+.git
+.gitignore
+*.md
+.env
+venv/
+__pycache__/
+*.pyc
+.vscode/
+procesados.txt

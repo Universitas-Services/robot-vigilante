@@ -27,6 +27,9 @@ services:
       
       - key: PYTHONUNBUFFERED
         value: 1
+      
+      - key: SKIP_CLEANUP_PROMPT
+        value: true
     
     # Health checks (opcional, pero recomendado)
     healthCheckPath: /  # No aplica para workers, pero se puede configurar
