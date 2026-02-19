@@ -1,6 +1,6 @@
 services:
-  # Robot Vigilante - Background Worker
-  - type: worker
+  # Robot Vigilante - Web Service (Free Tier)
+  - type: web
     name: robot-vigilante
     runtime: python
     plan: starter  # Puedes cambiar a 'free' o 'starter' según necesites

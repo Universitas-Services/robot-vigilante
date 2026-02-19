@@ -396,5 +396,29 @@ def main():
     return 0
 
 
+# --- SERVIDOR DUMMY (Para Render Free Tier) ---
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+class DummyHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header('Content-type', 'text/plain')
+        self.end_headers()
+        self.wfile.write(b"Robot Vigilante Activo")
+
+def start_dummy_server():
+    try:
+        port = int(os.getenv("PORT", 8080))
+        server = HTTPServer(('0.0.0.0', port), DummyHandler)
+        print(f"🌐 Servidor Dummy iniciado en el puerto {port}")
+        server.serve_forever()
+    except Exception as e:
+        print(f"❌ Error iniciando servidor dummy: {e}")
+
 if __name__ == "__main__":
+    # Iniciar servidor web en un hilo separado
+    threading.Thread(target=start_dummy_server, daemon=True).start()
+    
+    # Iniciar ciclo principal
     exit(main())
