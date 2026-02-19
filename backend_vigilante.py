@@ -13,6 +13,7 @@ load_dotenv()
 
 # --- CONFIGURACIÓN DESDE .ENV ---
 BUCKET_NAME = os.getenv("BUCKET_NAME")
+SHEET_NAME = os.getenv("SHEET_NAME") # Opcional: Nombre específico del Spreadsheet
 EMAIL_ADMIN = os.getenv("EMAIL_ADMIN")
 DRIVE_FOLDER_ID = os.getenv("DRIVE_FOLDER_ID")
 CREDENTIALS_FILE = os.getenv("CREDENTIALS_FILE", "credenciales.json")
@@ -86,126 +87,76 @@ def formatear_timestamp(timestamp_iso):
         return timestamp_iso
 
 
-def cargar_procesados() -> set[str]:
-    """Carga el conjunto de archivos ya procesados desde el archivo de tracking."""
-    if not os.path.exists(PROCESSED_FILE):
-        return set()
-    
-    with open(PROCESSED_FILE, "r") as f:
-        return set(line.strip() for line in f if line.strip())
+# Definir constantes globales para nombres de hojas
+# Si existe SHEET_NAME en .env, usar ese. Si no, usar el formato por defecto.
+SHEET_NAME_MAIN = SHEET_NAME if SHEET_NAME else f"Historial - {BUCKET_NAME}"
+SHEET_NAME_ADMIN = "Admin_Procesados"
 
-
-def guardar_procesado(nombre: str):
-    """Registra un archivo como procesado en el archivo de tracking."""
-    with open(PROCESSED_FILE, "a") as f:
-        f.write(f"{nombre}\n")
-
-
-def eliminar_duplicados_sheet(worksheet, confirmar: bool = True) -> int:
-    """
-    Elimina filas duplicadas del worksheet basándose en ID Sesión, Fecha y Hora, y Mensaje.
-    
-    Args:
-        worksheet: Worksheet de gspread
-        confirmar: Si es True, pide confirmación antes de eliminar
-    
-    Returns:
-        Número de duplicados eliminados
-    """
-    print("\n🔍 Buscando duplicados en el Sheet...")
-    
+def obtener_spreadsheet(gc):
+    """Obtiene el spreadsheet principal, creándolo si no existe."""
     try:
-        # Obtener todas las filas (incluyendo encabezado)
-        todas_las_filas = worksheet.get_all_values()
-        
-        if len(todas_las_filas) <= 1:
-            print("   ℹ️ No hay datos para verificar (solo encabezado o vacío)")
-            return 0
-        
-        # Encabezado (fila 1)
-        encabezado = todas_las_filas[0]
-        
-        # Datos (desde fila 2 en adelante)
-        filas_datos = todas_las_filas[1:]
-        
-        # Identificar duplicados usando (ID Sesión, Fecha, Mensaje) como clave única
-        vistos = set()
-        indices_duplicados = []
-        
-        for idx, fila in enumerate(filas_datos):
-            # Crear una tupla con los campos clave (índices 0, 1, 3)
-            if len(fila) >= 4:
-                clave = (fila[0], fila[1], fila[3])  # (ID Sesión, Fecha, Mensaje)
-                
-                if clave in vistos:
-                    # Duplicado encontrado (índice + 2 porque las filas en Sheets empiezan en 1 y hay encabezado)
-                    indices_duplicados.append(idx + 2)
-                else:
-                    vistos.add(clave)
-        
-        if not indices_duplicados:
-            print("   ✅ No se encontraron duplicados")
-            return 0
-        
-        print(f"   ⚠️ Se encontraron {len(indices_duplicados)} filas duplicadas")
-        
-        if confirmar:
-            respuesta = input(f"   ¿Deseas eliminar {len(indices_duplicados)} duplicados? (s/n): ")
-            if respuesta.lower() != 's':
-                print("   ❌ Operación cancelada")
-                return 0
-        
-        # Eliminar duplicados (de abajo hacia arriba para no afectar los índices)
-        print("   🗑️ Eliminando duplicados...")
-        for indice in sorted(indices_duplicados, reverse=True):
-            worksheet.delete_rows(indice)
-        
-        print(f"   ✅ Se eliminaron {len(indices_duplicados)} filas duplicadas")
-        return len(indices_duplicados)
-    
-    except Exception as e:
-        print(f"   ❌ Error eliminando duplicados: {e}")
-        return 0
-
-
-def obtener_o_crear_spreadsheet(gc, nombre_sheet: str):
-    """
-    Obtiene un spreadsheet existente o crea uno nuevo en la carpeta de Drive.
-    
-    Args:
-        gc: Cliente autorizado de gspread
-        nombre_sheet: Nombre del spreadsheet
-    
-    Returns:
-        Objeto Spreadsheet de gspread
-    """
-    try:
-        # Intentar abrir spreadsheet existente
-        sh = gc.open(nombre_sheet)
-        print(f"   📂 Archivo existente encontrado: {nombre_sheet}")
+        sh = gc.open(SHEET_NAME_MAIN)
+        print(f"   📂 Archivo existente encontrado: {SHEET_NAME_MAIN}")
         return sh
     except gspread.SpreadsheetNotFound:
-        # Crear nuevo spreadsheet en la carpeta especificada
         print(f"   ✨ Creando nuevo archivo en la carpeta {DRIVE_FOLDER_ID}...")
         try:
-            sh = gc.create(nombre_sheet, folder_id=DRIVE_FOLDER_ID)
+            sh = gc.create(SHEET_NAME_MAIN, folder_id=DRIVE_FOLDER_ID)
             sh.share(EMAIL_ADMIN, perm_type='user', role='writer')
             
-            # Configurar encabezados
+            # Configurar hoja principal (Historial)
+            sh.sheet1.update_title("Historial_Chats")
             sh.sheet1.append_row([
-                "ID Sesión",
-                "Fecha y Hora",
-                "Autor",
-                "Mensaje",
-                "Archivo Log"
+                "ID Sesión", "Fecha y Hora", "Autor", "Mensaje", "Archivo Log"
             ])
             
             print(f"   ✅ Spreadsheet creado y compartido con {EMAIL_ADMIN}")
             return sh
-        except Exception as create_error:
-            print(f"   ❌ Error creando archivo en carpeta: {create_error}")
-            print("   Asegúrate de haber compartido la CARPETA con el robot.")
+        except Exception as e:
+            print(f"   ❌ Error creando archivo: {e}")
             raise
+
+def cargar_procesados(gc) -> set[str]:
+    """Carga el conjunto de archivos procesados desde Google Sheets."""
+    try:
+        sh = obtener_spreadsheet(gc)
+        
+        try:
+            worksheet = sh.worksheet(SHEET_NAME_ADMIN)
+        except gspread.WorksheetNotFound:
+            # Crear la hoja de administración si no existe
+            worksheet = sh.add_worksheet(title=SHEET_NAME_ADMIN, rows=1000, cols=2)
+            worksheet.append_row(["Archivo Procesado", "Fecha Proceso"])
+            return set()
+
+        # Leer primera columna (ignorar encabezado si existe)
+        valores = worksheet.col_values(1)
+        if valores and valores[0] == "Archivo Procesado":
+            return set(valores[1:])
+        return set(valores)
+        
+    except Exception as e:
+        print(f"   ⚠️ Error cargando estado desde Cloud: {e}")
+        # En caso de error crítico de red, retornamos set vacío para intentar procesar
+        # (o podrías lanzar error para detener el bot y evitar duplicados)
+        return set()
+
+
+def guardar_procesado(gc, nombre: str):
+    """Registra un archivo como procesado en Google Sheets."""
+    try:
+        sh = obtener_spreadsheet(gc)
+        try:
+            worksheet = sh.worksheet(SHEET_NAME_ADMIN)
+        except gspread.WorksheetNotFound:
+            worksheet = sh.add_worksheet(title=SHEET_NAME_ADMIN, rows=1000, cols=2)
+            worksheet.append_row(["Archivo Procesado", "Fecha Proceso"])
+        
+        timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        worksheet.append_row([nombre, timestamp])
+        
+    except Exception as e:
+        print(f"   ❌ Error guardando estado de {nombre}: {e}")
 
 
 def procesar_log_line(line: str, blob_name: str) -> list | None:
@@ -274,24 +225,16 @@ def procesar_log_line(line: str, blob_name: str) -> list | None:
 def procesar_blob(blob, gc, archivos_procesados: set[str]) -> bool:
     """
     Procesa un blob de Cloud Storage y guarda los datos en Google Sheets.
-    
-    Args:
-        blob: Objeto blob de Cloud Storage
-        gc: Cliente autorizado de gspread
-        archivos_procesados: Set de archivos ya procesados
-    
-    Returns:
-        True si se procesó exitosamente, False en caso contrario
     """
+    # Verificación doble por si acaso
     if blob.name in archivos_procesados:
         return False
     
     print(f"⚡ Procesando log: {blob.name}")
     
     try:
-        # Obtener o crear spreadsheet
-        nombre_sheet = f"Historial - {BUCKET_NAME}"
-        sh = obtener_o_crear_spreadsheet(gc, nombre_sheet)
+        # Obtener spreadsheet (usando la nueva función centralizada)
+        sh = obtener_spreadsheet(gc)
         worksheet = sh.sheet1
         
         # Descargar y procesar contenido
@@ -312,8 +255,8 @@ def procesar_blob(blob, gc, archivos_procesados: set[str]) -> bool:
         else:
             print(f"   ℹ️ No se encontraron mensajes válidos en el log.")
         
-        # Marcar como procesado
-        guardar_procesado(blob.name)
+        # Marcar como procesado EN LA NUBE
+        guardar_procesado(gc, blob.name)
         return True
     
     except Exception as e:
@@ -334,10 +277,15 @@ def ciclo_vigilancia(storage_client, gc):
     try:
         bucket = storage_client.bucket(BUCKET_NAME)
         blobs = list(bucket.list_blobs())
-        archivos_procesados = cargar_procesados()
+        
+        # AHORA: Cargar desde la nube pasando el cliente gc
+        archivos_procesados = cargar_procesados(gc)
         
         nuevos = 0
         for blob in blobs:
+            if blob.name in archivos_procesados:
+                continue
+                
             if procesar_blob(blob, gc, archivos_procesados):
                 nuevos += 1
                 archivos_procesados.add(blob.name)

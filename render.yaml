@@ -11,7 +11,11 @@ services:
     # Variables de entorno
     envVars:
       - key: BUCKET_NAME
-        value: frank-log
+        value: historial_agentes
+      
+      # (Opcional) Si tu Sheet tiene un nombre específico diferente a "Historial - BUCKET_NAME"
+      - key: SHEET_NAME
+        value: "Historial_agente_fospuca"
       
       - key: EMAIL_ADMIN
         value: frank.paez@universitas.com
